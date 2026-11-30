@@ -4,11 +4,20 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
-from homeassistant.components.sensor import SensorEntity, SensorEntityDescription
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorEntityDescription,
+)
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import UnitOfTemperature
+from homeassistant.const import (
+    EntityCategory,
+    SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
+    UnitOfTemperature,
+)
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -27,6 +36,7 @@ from .const import (
 from .coordinator import BscDataUpdateCoordinator
 from .data import active_items as _active
 from .data import controller_connected as _controller_connected
+from .data import first_datetime as _first_datetime
 from .data import first_number as _first_number
 from .data import items as _items
 from .data import nested as _nested
@@ -161,7 +171,13 @@ async def async_setup_entry(
             controller_id = str(controller.get("id") or "").strip()
             if not controller_id:
                 continue
-            for kind in ("temperature", "target_temperature", "gravity"):
+            for kind in (
+                "temperature",
+                "target_temperature",
+                "gravity",
+                "last_measurement",
+                "rssi",
+            ):
                 unique = f"rapt:{controller_id}:{kind}"
                 if unique not in known:
                     known.add(unique)
@@ -256,19 +272,46 @@ class BscRaptSensor(BscCoordinatorEntity, SensorEntity):
             "temperature": "Température",
             "target_temperature": "Consigne",
             "gravity": "Densité",
+            "last_measurement": "Dernière mesure",
+            "rssi": "Signal Wi-Fi",
         }
         self._attr_name = f"RAPT {name} · {labels[kind]}"
-        self._attr_icon = "mdi:thermometer" if kind != "gravity" else "mdi:hydrometer"
+        icons = {
+            "temperature": "mdi:thermometer",
+            "target_temperature": "mdi:thermometer",
+            "gravity": "mdi:hydrometer",
+            "last_measurement": "mdi:clock-outline",
+            "rssi": "mdi:wifi",
+        }
+        self._attr_icon = icons[kind]
         if kind in {"temperature", "target_temperature"}:
             self._attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+        elif kind == "last_measurement":
+            self._attr_device_class = SensorDeviceClass.TIMESTAMP
+            self._attr_entity_category = EntityCategory.DIAGNOSTIC
+        elif kind == "rssi":
+            self._attr_device_class = SensorDeviceClass.SIGNAL_STRENGTH
+            self._attr_native_unit_of_measurement = SIGNAL_STRENGTH_DECIBELS_MILLIWATT
+            self._attr_entity_category = EntityCategory.DIAGNOSTIC
 
     @property
-    def native_value(self) -> float | None:
+    def native_value(self) -> float | datetime | None:
         controller = _controller_by_id(self.coordinator, self._controller_id)
+        if self._kind == "last_measurement":
+            return _first_datetime(
+                controller,
+                (
+                    ("latestTelemetryAt",),
+                    ("latestTelemetry", "createdOn"),
+                    ("latestTelemetry", "createdAt"),
+                    ("latestTelemetry", "timestamp"),
+                ),
+            )
         paths = {
             "temperature": (("temperature",), ("currentTemperature",), ("latestTelemetry", "temperature")),
             "target_temperature": (("targetTemperature",), ("setPoint",), ("temperatureSetting",)),
             "gravity": (("gravity",), ("specificGravity",), ("hydrometer", "gravity"), ("latestTelemetry", "gravity")),
+            "rssi": (("latestTelemetry", "rssi"), ("rssi",), ("signalStrength",)),
         }
         return _first_number(controller, paths[self._kind])
 
@@ -278,6 +321,9 @@ class BscRaptSensor(BscCoordinatorEntity, SensorEntity):
         linked = controller.get("linkedBatch") if isinstance(controller.get("linkedBatch"), dict) else {}
         return {
             "connected": _controller_connected(controller),
-            "signal": controller.get("rssi") or controller.get("signalStrength"),
+            "signal": _first_number(
+                controller,
+                (("latestTelemetry", "rssi"), ("rssi",), ("signalStrength",)),
+            ),
             "linked_batch": linked.get("name") or linked.get("id"),
         }
