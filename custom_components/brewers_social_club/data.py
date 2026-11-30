@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any
 
 
@@ -42,10 +43,40 @@ def first_number(data: dict[str, Any], paths: tuple[tuple[str, ...], ...]) -> fl
 
     for path in paths:
         value = nested(data, *path)
+        if value is None:
+            continue
         try:
-            return float(value) if value is not None else None
+            return float(value)
         except (TypeError, ValueError):
             continue
+    return None
+
+
+def first_datetime(data: dict[str, Any], paths: tuple[tuple[str, ...], ...]) -> datetime | None:
+    """Return the first valid timestamp as an aware UTC datetime."""
+
+    for path in paths:
+        value = nested(data, *path)
+        if value is None or value == "":
+            continue
+        try:
+            if isinstance(value, datetime):
+                parsed = value
+            elif isinstance(value, (int, float)):
+                seconds = float(value)
+                if abs(seconds) >= 100_000_000_000:
+                    seconds /= 1000
+                parsed = datetime.fromtimestamp(seconds, tz=timezone.utc)
+            else:
+                text = str(value).strip()
+                if text.endswith("Z"):
+                    text = f"{text[:-1]}+00:00"
+                parsed = datetime.fromisoformat(text)
+        except (OverflowError, TypeError, ValueError):
+            continue
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.astimezone(timezone.utc)
     return None
 
 
@@ -56,4 +87,3 @@ def controller_connected(controller: dict[str, Any]) -> bool:
         if key in controller:
             return bool(controller[key])
     return str(controller.get("status", "")).lower() in {"connected", "online"}
-
