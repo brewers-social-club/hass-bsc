@@ -79,6 +79,32 @@ class DataNormalizationTests(unittest.TestCase):
         )
         self.assertIsNone(data.controller_linked_batch_name({"linkedBatch": None}))
 
+    def test_linked_batch_name_ignores_brewfather_generic_batch_label(self) -> None:
+        controller = {
+            "linkedBatch": {
+                "batchName": "Batch",
+                "recipeName": "Par Toutatise - Pale Ale",
+                "batchNo": 7,
+            }
+        }
+        self.assertEqual(
+            data.controller_linked_batch_name(controller),
+            "Par Toutatise - Pale Ale #7",
+        )
+
+    def test_linked_batch_name_does_not_duplicate_existing_batch_number(self) -> None:
+        controller = {
+            "linkedBatch": {
+                "batchName": "Batch",
+                "recipeName": "Par Toutatise - Pale Ale #7",
+                "batchNo": 7,
+            }
+        }
+        self.assertEqual(
+            data.controller_linked_batch_name(controller),
+            "Par Toutatise - Pale Ale #7",
+        )
+
     def test_controller_thermal_state_uses_runtime_deltas(self) -> None:
         base = {
             "connectionState": "Connected",
