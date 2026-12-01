@@ -86,4 +86,61 @@ def controller_connected(controller: dict[str, Any]) -> bool:
     for key in ("connected", "isConnected", "online"):
         if key in controller:
             return bool(controller[key])
-    return str(controller.get("status", "")).lower() in {"connected", "online"}
+    state = controller.get("connectionState", controller.get("status", ""))
+    return str(state).strip().lower() in {"connected", "online"}
+
+
+def controller_thermal_state(controller: dict[str, Any]) -> str | None:
+    """Return the active RAPT heating/cooling mode from consecutive telemetry."""
+
+    explicit = str(controller.get("thermalState") or "").strip().lower()
+    aliases = {
+        "heating": "chauffe",
+        "chauffe": "chauffe",
+        "cooling": "refroidissement",
+        "refroidissement": "refroidissement",
+        "idle": "repos",
+        "resting": "repos",
+        "repos": "repos",
+    }
+    if explicit in aliases:
+        return aliases[explicit]
+
+    connectivity_keys = ("connected", "isConnected", "online", "connectionState", "status")
+    if any(key in controller for key in connectivity_keys) and not controller_connected(controller):
+        return None
+
+    latest = controller.get("latestTelemetry")
+    previous = controller.get("previousTelemetry")
+    if not isinstance(latest, dict) or not isinstance(previous, dict):
+        return None
+
+    latest_heating = first_number(latest, (("heatingRunTime",),))
+    previous_heating = first_number(previous, (("heatingRunTime",),))
+    latest_cooling = first_number(latest, (("coolingRunTime",),))
+    previous_cooling = first_number(previous, (("coolingRunTime",),))
+    if None in (latest_heating, previous_heating, latest_cooling, previous_cooling):
+        return None
+
+    heating_delta = latest_heating - previous_heating
+    cooling_delta = latest_cooling - previous_cooling
+    if heating_delta < 0 or cooling_delta < 0 or (heating_delta > 0 and cooling_delta > 0):
+        return None
+    if heating_delta > 0:
+        return "chauffe"
+    if cooling_delta > 0:
+        return "refroidissement"
+    return "repos"
+
+
+def controller_linked_batch_name(controller: dict[str, Any]) -> str | None:
+    """Return the display name of the Brewfather batch linked to a RAPT."""
+
+    linked = controller.get("linkedBatch")
+    if not isinstance(linked, dict):
+        return None
+    for key in ("batchName", "recipeName", "name", "batchNo", "batchId"):
+        value = str(linked.get(key) or "").strip()
+        if value:
+            return value
+    return None
