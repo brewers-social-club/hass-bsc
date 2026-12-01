@@ -36,6 +36,8 @@ from .const import (
 from .coordinator import BscDataUpdateCoordinator
 from .data import active_items as _active
 from .data import controller_connected as _controller_connected
+from .data import controller_linked_batch_name as _controller_linked_batch_name
+from .data import controller_thermal_state as _controller_thermal_state
 from .data import first_datetime as _first_datetime
 from .data import first_number as _first_number
 from .data import items as _items
@@ -177,6 +179,8 @@ async def async_setup_entry(
                 "gravity",
                 "last_measurement",
                 "rssi",
+                "linked_batch",
+                "thermal_state",
             ):
                 unique = f"rapt:{controller_id}:{kind}"
                 if unique not in known:
@@ -274,6 +278,8 @@ class BscRaptSensor(BscCoordinatorEntity, SensorEntity):
             "gravity": "Densité",
             "last_measurement": "Dernière mesure",
             "rssi": "Signal Wi-Fi",
+            "linked_batch": "Brassin en fermentation",
+            "thermal_state": "Mode thermique",
         }
         self._attr_name = f"RAPT {name} · {labels[kind]}"
         icons = {
@@ -282,6 +288,8 @@ class BscRaptSensor(BscCoordinatorEntity, SensorEntity):
             "gravity": "mdi:hydrometer",
             "last_measurement": "mdi:clock-outline",
             "rssi": "mdi:wifi",
+            "linked_batch": "mdi:beer",
+            "thermal_state": "mdi:thermostat-auto",
         }
         self._attr_icon = icons[kind]
         if kind in {"temperature", "target_temperature"}:
@@ -295,7 +303,7 @@ class BscRaptSensor(BscCoordinatorEntity, SensorEntity):
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
 
     @property
-    def native_value(self) -> float | datetime | None:
+    def native_value(self) -> float | datetime | str | None:
         controller = _controller_by_id(self.coordinator, self._controller_id)
         if self._kind == "last_measurement":
             return _first_datetime(
@@ -307,6 +315,10 @@ class BscRaptSensor(BscCoordinatorEntity, SensorEntity):
                     ("latestTelemetry", "timestamp"),
                 ),
             )
+        if self._kind == "linked_batch":
+            return _controller_linked_batch_name(controller)
+        if self._kind == "thermal_state":
+            return _controller_thermal_state(controller)
         paths = {
             "temperature": (("temperature",), ("currentTemperature",), ("latestTelemetry", "temperature")),
             "target_temperature": (("targetTemperature",), ("setPoint",), ("temperatureSetting",)),
@@ -325,5 +337,6 @@ class BscRaptSensor(BscCoordinatorEntity, SensorEntity):
                 controller,
                 (("latestTelemetry", "rssi"), ("rssi",), ("signalStrength",)),
             ),
-            "linked_batch": linked.get("name") or linked.get("id"),
+            "linked_batch": _controller_linked_batch_name(controller),
+            "linked_batch_id": linked.get("batchId"),
         }
