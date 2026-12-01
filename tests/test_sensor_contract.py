@@ -8,27 +8,42 @@ import unittest
 
 SENSOR_SOURCE = (
     Path(__file__).parents[1]
-        / "custom_components"
-            / "brewers_social_club"
-                / "sensor.py"
-                ).read_text(encoding="utf-8")
+    / "custom_components"
+    / "brewers_social_club"
+    / "sensor.py"
+).read_text(encoding="utf-8")
 
 
-                class RaptSensorContractTests(unittest.TestCase):
-                    def test_discovers_last_measurement_and_rssi_per_controller(self) -> None:
-                            discovery = SENSOR_SOURCE.split("for kind in (", maxsplit=1)[1].split("):", maxsplit=1)[0]
-                                    for kind in ("temperature", "target_temperature", "gravity", "last_measurement", "rssi"):
-                                                self.assertIn(f'"{kind}"', discovery)
+class RaptSensorContractTests(unittest.TestCase):
+    def test_discovers_last_measurement_and_rssi_per_controller(self) -> None:
+        discovery = SENSOR_SOURCE.split("for kind in (", maxsplit=1)[1].split("):", maxsplit=1)[0]
+        for kind in (
+            "temperature",
+            "target_temperature",
+            "gravity",
+            "last_measurement",
+            "rssi",
+            "linked_batch",
+            "thermal_state",
+        ):
+            self.assertIn(f'"{kind}"', discovery)
 
-                                                    def test_uses_native_home_assistant_device_classes(self) -> None:
-                                                            self.assertIn("SensorDeviceClass.TIMESTAMP", SENSOR_SOURCE)
-                                                                    self.assertIn("SensorDeviceClass.SIGNAL_STRENGTH", SENSOR_SOURCE)
-                                                                            self.assertIn(
-                                                                                        "self._attr_native_unit_of_measurement = SIGNAL_STRENGTH_DECIBELS_MILLIWATT",
-                                                                                                    SENSOR_SOURCE,
-                                                                                                            )
+    def test_exposes_the_linked_batch_as_a_dedicated_sensor(self) -> None:
+        self.assertIn('"linked_batch": "Brassin en fermentation"', SENSOR_SOURCE)
+        self.assertIn("return _controller_linked_batch_name(controller)", SENSOR_SOURCE)
+
+    def test_exposes_the_thermal_state_as_a_dedicated_sensor(self) -> None:
+        self.assertIn('"thermal_state": "Mode thermique"', SENSOR_SOURCE)
+        self.assertIn("return _controller_thermal_state(controller)", SENSOR_SOURCE)
+
+    def test_uses_native_home_assistant_device_classes(self) -> None:
+        self.assertIn("SensorDeviceClass.TIMESTAMP", SENSOR_SOURCE)
+        self.assertIn("SensorDeviceClass.SIGNAL_STRENGTH", SENSOR_SOURCE)
+        self.assertIn(
+            "self._attr_native_unit_of_measurement = SIGNAL_STRENGTH_DECIBELS_MILLIWATT",
+            SENSOR_SOURCE,
+        )
 
 
-                                                                                                            if __name__ == "__main__":
-                                                                                                                unittest.main()
-                                                                                                                
+if __name__ == "__main__":
+    unittest.main()
