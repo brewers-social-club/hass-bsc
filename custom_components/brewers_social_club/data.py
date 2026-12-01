@@ -139,7 +139,17 @@ def controller_linked_batch_name(controller: dict[str, Any]) -> str | None:
     linked = controller.get("linkedBatch")
     if not isinstance(linked, dict):
         return None
-    for key in ("batchName", "recipeName", "name", "batchNo", "batchId"):
+    batch_name = str(linked.get("batchName") or "").strip()
+    if batch_name and batch_name.casefold() not in {"batch", "brassin"}:
+        return batch_name
+    recipe_name = str(linked.get("recipeName") or "").strip()
+    batch_number = str(linked.get("batchNo") or linked.get("batchNumber") or "").strip()
+    if recipe_name:
+        suffix = f"#{batch_number}" if batch_number else ""
+        if suffix and suffix.casefold() not in recipe_name.casefold():
+            return f"{recipe_name} {suffix}"
+        return recipe_name
+    for key in ("name", "batchNo", "batchNumber", "batchId"):
         value = str(linked.get(key) or "").strip()
         if value:
             return value
